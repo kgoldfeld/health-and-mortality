@@ -1,0 +1,30 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+
+# R temporary files
+.Rcheck/
+.Rbuildignore
+
+# Compiled Stan executables
+*.exe
+*.o
+*.o.d
+*.hpp.gch
+
+# CmdStan output files
+*.csv
+*.csv.gz
+
+# macOS
+.DS_Store
+
+# Temporary files
+*.log
+*.tmp
+*~
+
+# Compiled Stan executables
+/stan/*
+!/stan/*.stan
