@@ -1,6 +1,6 @@
 library(glue)
 
-# competing
+# scenario: competing
 
 args_competing <- list(
   n_per_arm = 250,
@@ -11,7 +11,7 @@ args_competing <- list(
   seed = 1234
 )
 
-# aligned
+# scenario: aligned
 
 args_aligned <- list(
   n_per_arm = 250,
@@ -38,17 +38,16 @@ dx_full <- do.call(
   c(args, list(missingness = FALSE))
 )
 
-fit_full <- bayes_est(dx_full)
-full_plot <- four_panel(fit_full$fit)
-
-ggsave(
-  filename = glue("fourpanel_{type}.pdf"), 
-  plot = full_plot, 
-  width = 11, 
-  height = 8,
-  units = "in",
-  device = quartz,
-  type = "pdf"
+dx_miss <- do.call(
+  sim_survival_pro,
+  c(args, list(missingness = TRUE))
 )
+
+fit_full <- bayes_est(dx_full)
+four_panel(fit_full$fit)
+
+fit_miss <- bayes_est_mar(dx_miss)
+four_panel(fit_miss$fit)
+
 
 

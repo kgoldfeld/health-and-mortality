@@ -7,6 +7,7 @@ library(patchwork)
 #--------------------------------------------------
 # Helper to summarize posterior draws by threshold
 #--------------------------------------------------
+
 summ_curve <- function(mat, ipos = 0:(ncol(mat) - 1)) {
     qs <- apply(mat, 2, quantile, probs = c(0.025, 0.975))
     data.table(
@@ -184,122 +185,5 @@ four_panel <- function(fit) {
   four_panel_bayes
 }
   
-
-fourpanel <- four_panel(fit)
-
-ggsave(filename = "fourpanel.eps", plot = fourpanel, width = 7, height = 5, scale = 1.7)
-
-#### Conceptual two panel-plot for paper
-
-two_panel <- function(fit) {
-  eta0_draws   <- as_draws_matrix(fit$draws("eta_0"))
-  eta1_draws   <- as_draws_matrix(fit$draws("eta_1"))
-  delta_draws  <- as_draws_matrix(fit$draws("delta"))
-  
-  death0_draws <- as.numeric(as_draws_matrix(fit$draws("death_0")))
-  death1_draws <- as.numeric(as_draws_matrix(fit$draws("death_1")))
-  delta_death_draws <- as.numeric(as_draws_matrix(fit$draws("delta_death")))
-  
-  # Survival probabilities
-  surv0_draws <- 1 - death0_draws
-  surv1_draws <- 1 - death1_draws
-  
-  #--------------------------------------------------
-  # Derived posterior draws for Panel B
-  # P(Y <= y | survived to 24 weeks)
-  #--------------------------------------------------
-  
-  cond0_draws <- sweep(eta0_draws, 1, surv0_draws, "/")
-  cond1_draws <- sweep(eta1_draws, 1, surv1_draws, "/")
-  
-  #--------------------------------------------------
-  # Summaries for plotting
-  #--------------------------------------------------
-  
-  joint_dt <- rbindlist(list(
-    summ_curve(eta0_draws)[, arm := "Usual care"],
-    summ_curve(eta1_draws)[, arm := "KSC"]
-  ))
-  
-  cond_dt <- rbindlist(list(
-    summ_curve(cond0_draws)[, arm := "Usual care"],
-    summ_curve(cond1_draws)[, arm := "KSC"]
-  ))
-  
-  delta_dt <- summ_curve(delta_draws)
-  
-  death_dt <- rbindlist(list(
-    data.table(
-      arm = "Usual care",
-      mean = mean(death0_draws),
-      lower = quantile(death0_draws, 0.025),
-      upper = quantile(death0_draws, 0.975)
-    ),
-    data.table(
-      arm = "KSC",
-      mean = mean(death1_draws),
-      lower = quantile(death1_draws, 0.025),
-      upper = quantile(death1_draws, 0.975)
-    )
-  ))
-  
-  # Optional ordering
-  death_dt[, arm := factor(arm, labels = c("Treatment A", "Treatment B"))]
-  joint_dt[, arm := factor(arm, labels = c("Treatment A", "Treatment B"))]
-  cond_dt[, arm := factor(arm, labels = c("Treatment A", "Treatment B"))]
-  
-  
-  #--------------------------------------------------
-  # Panel C: Joint probability
-  #--------------------------------------------------
-  
-  pC <- ggplot(joint_dt, aes(x = ipos, y = mean, linetype = arm)) +
-    geom_line(linewidth = 0.9) +
-    labs(
-      title = "A. Probability of being alive at 24 weeks with IPOS \u2264 y",
-      x = "IPOS threshold, y",
-      y = "Probability"
-    ) +
-    theme_minimal(base_size = 11) +
-    theme(
-      plot.title = element_text(face = "bold"),
-      legend.title = element_blank(),
-      legend.position = "bottom"
-    )
-  
-  #--------------------------------------------------
-  # Panel D: Treatment contrast with 95% credible interval
-  #--------------------------------------------------
-  
-  pD <- ggplot(delta_dt, aes(x = ipos, y = mean)) +
-    geom_hline(yintercept = 0, linetype = 2) +
-    # geom_ribbon(aes(ymin = lower, ymax = upper), alpha = 0.18) +
-    geom_line(linewidth = 0.9) +
-    labs(
-      title = "B. Difference in joint probability",
-      x = "IPOS threshold, y",
-      y = "Difference in probability"
-    ) +
-    theme_minimal(base_size = 11) +
-    theme(
-      plot.title = element_text(face = "bold")
-    )
-  
-  #--------------------------------------------------
-  # Assemble four-panel figure
-  #--------------------------------------------------
-  
-  two_panel_bayes <- (pC | pD) +
-    plot_annotation(
-      theme = theme(plot.title = element_text(face = "bold", size = 14))
-    )
-  
-  two_panel_bayes
-}
-
-
-twopanel <- two_panel(fit)
-
-ggsave(filename = "fourpanel.eps", plot = fourpanel, width = 7, height = 5, scale = 1.7)
 
 

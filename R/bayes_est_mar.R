@@ -85,6 +85,9 @@ bayes_est_mar <- function(dd) {
     iter_sampling = 1000,
     seed = 2026,
     adapt_delta = 0.95,
+    refresh = 0,
+    show_messages = FALSE,
+    show_exceptions = FALSE,
     init = init_mar
   )
   
