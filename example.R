@@ -1,9 +1,15 @@
+# Reproduce the joint health and mortality examples.
+# Run from the root of the health-and-mortality RStudio project.
+# Requires CmdStan and the R packages loaded below.
+
 library(simstudy)
 library(data.table)
 library(cmdstanr)
 library(posterior)
 library(ggplot2)
 library(patchwork)
+
+# Compile the complete-outcome and MAR Stan models.
 
 mod <- cmdstan_model("stan/health_mortality.stan")
 mod_mar <- cmdstan_model("stan/health_mortality_mar.stan")
@@ -13,7 +19,7 @@ source("R/bayes_est.R")
 source("R/bayes_est_mar.R")
 source("R/four_panel_plot.R")
 
-# scenario: competing
+# Competing scenario: treatment improves IPOS but reduces survival.
 
 args_competing <- list(
   n_per_arm = 250,
@@ -24,7 +30,7 @@ args_competing <- list(
   seed = 1234
 )
 
-# scenario: aligned
+# Aligned scenario: treatment improves IPOS and survival.
 
 args_aligned <- list(
   n_per_arm = 250,
@@ -40,9 +46,14 @@ scenarios <- list(
   competing = args_competing
 )
 
-type <- "aligned"  # "aligned" or "competing"
+# Select which scenario to illustrate.
+
+type <- "competing"  # "aligned" or "competing"
 
 args <- scenarios[[type]]
+
+# Generate the same underlying trial with complete and MAR-missing
+# 24-week IPOS outcomes; missingness is imposed only among survivors.
 
 dx_full <- do.call(
   sim_survival_pro,
@@ -53,6 +64,8 @@ dx_miss <- do.call(
   sim_survival_pro,
   c(args, list(missingness = TRUE))
 )
+
+# Fit each model to its corresponding dataset and draw the four panels.
 
 fit_full <- bayes_est(dx_full)
 four_panel(fit_full$fit)

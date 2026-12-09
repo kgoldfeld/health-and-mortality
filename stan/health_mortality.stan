@@ -1,3 +1,14 @@
+// Bayesian joint model for mortality and 24-week IPOS.
+//
+// The model combines logistic regression for 24-week survival with an
+// ordered-probit model for IPOS among survivors. Generated quantities
+// average predicted probabilities over the observed baseline IPOS
+// distribution to obtain treatment-specific joint probabilities.
+//
+// Treatment: A = 0 (usual care), A = 1 (KSC).
+// IPOS: integer scores 0--45, with lower values indicating less burden.
+// This version assumes IPOS is observed for all 24-week survivors.
+
 data {
   int<lower=1> N;
   int<lower=1> Ns;
@@ -5,8 +16,11 @@ data {
   array[N] int<lower=0, upper=1> A;
   array[N] int<lower=0, upper=1> S;
   vector[N] x;                    // centered baseline IPOS / 5
+  // Outcome values are supplied only for participants alive at week 24.
+  // Stan's ordinal categories are numbered 1 through K, not 0 through 45.
   array[Ns] int<lower=1, upper=N> surv_idx;
   array[Ns] int<lower=1, upper=K> y_ord;
+  // Maps IPOS thresholds 0--45 to cumulative ordinal categories.
   array[K] int<lower=0, upper=K> cut_idx;
 }
 
@@ -29,6 +43,8 @@ model {
   beta_y_x ~ normal(0, 1);
   cuts     ~ normal(0, 5);
 
+  // Survival likelihood includes all randomized participants;
+  // IPOS contributes to the likelihood only for survivors.
   for (i in 1:N) {
     S[i] ~ bernoulli_logit(alpha_s + beta_s_A * A[i] + beta_s_x * x[i]);
   }
@@ -37,6 +53,9 @@ model {
     y_ord[j] ~ ordered_probit(beta_y_A * A[i] + beta_y_x * x[i], cuts);
   }
 }
+// Standardized predictions for each treatment strategy. In particular,
+// eta_a(y) = Pr(S = 1, Y <= y | strategy a), for thresholds y = 0,...,45.
+// The treatment contrast delta(y) is eta_1(y) - eta_0(y).
 generated quantities {
   vector[46] eta_0;
   vector[46] eta_1;
@@ -57,6 +76,10 @@ generated quantities {
   real sum_s0 = 0;
   real sum_s1 = 0;
 
+  // For each participant's baseline IPOS, combine predicted survival
+  // with the conditional IPOS CDF, under both treatment strategies.
+  // Summing over i implements standardization to the empirical covariate
+  // distribution; the final division by N computes the average.
   for (i in 1:N) {
     real ps0 = inv_logit(alpha_s + beta_s_x * x[i]);
     real ps1 = inv_logit(alpha_s + beta_s_A + beta_s_x * x[i]);
@@ -80,6 +103,7 @@ generated quantities {
   joint_0 /= N;
   joint_1 /= N;
 
+  // Select the joint probabilities at the 46 reported IPOS thresholds.
   for (j in 1:46) {
     // cut_idx[j] counts the observed score categories <= j - 1.
     eta_0[j] = joint_0[cut_idx[j] + 1];

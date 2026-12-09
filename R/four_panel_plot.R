@@ -1,12 +1,20 @@
+# Four-panel display of posterior health and mortality comparisons.
+#
+# Input: a fitted CmdStan model containing joint probabilities (eta_0,
+# eta_1), their contrast (delta), and mortality probabilities by arm.
+# The same plotting function is used for the complete-outcome and MAR models.
+#
+# Dependencies: cmdstanr, posterior, data.table, ggplot2, patchwork.
+
 library(cmdstanr)
 library(posterior)
 library(data.table)
 library(ggplot2)
 library(patchwork)
 
-#--------------------------------------------------
-# Helper to summarize posterior draws by threshold
-#--------------------------------------------------
+# Summarize posterior draws at each IPOS threshold.
+# Columns of mat correspond to thresholds; rows correspond to draws.
+# Returns posterior means and equal-tailed 95% credible intervals.
 
 summ_curve <- function(mat, ipos = 0:(ncol(mat) - 1)) {
     qs <- apply(mat, 2, quantile, probs = c(0.025, 0.975))
@@ -18,9 +26,15 @@ summ_curve <- function(mat, ipos = 0:(ncol(mat) - 1)) {
     )
   }
 
-#--------------------------------------------------
-# Extract posterior draws
-#--------------------------------------------------
+# Display mortality, survivor-conditional IPOS, joint probabilities,
+# and treatment differences in a four-panel figure.
+#
+# Arguments:
+#   fit: CmdStanMCMC object returned by either estimation model.
+#
+# Returns:
+#   A patchwork plot object with four panels. Panel B shows posterior
+#   mean curves; Panel D includes pointwise 95% credible intervals.
 
 four_panel <- function(fit) {
   eta0_draws   <- as_draws_matrix(fit$draws("eta_0"))
@@ -31,22 +45,16 @@ four_panel <- function(fit) {
   death1_draws <- as.numeric(as_draws_matrix(fit$draws("death_1")))
   delta_death_draws <- as.numeric(as_draws_matrix(fit$draws("delta_death")))
   
-  # Survival probabilities
   surv0_draws <- 1 - death0_draws
   surv1_draws <- 1 - death1_draws
   
-  #--------------------------------------------------
-  # Derived posterior draws for Panel B
-  # P(Y <= y | survived to 24 weeks)
-  #--------------------------------------------------
+  # Compute survivor-conditional CDFs draw by draw by dividing each
+  # joint probability by the corresponding survival probability.
   
   cond0_draws <- sweep(eta0_draws, 1, surv0_draws, "/")
   cond1_draws <- sweep(eta1_draws, 1, surv1_draws, "/")
   
-  #--------------------------------------------------
-  # Summaries for plotting
-  #--------------------------------------------------
-  
+
   joint_dt <- rbindlist(list(
     summ_curve(eta0_draws)[, arm := "Usual care"],
     summ_curve(eta1_draws)[, arm := "KSC"]
@@ -74,17 +82,13 @@ four_panel <- function(fit) {
     )
   ))
   
-  # Optional ordering
   death_dt[, arm := factor(arm, levels = c("Usual care", "KSC"))]
   joint_dt[, arm := factor(arm, levels = c("Usual care", "KSC"))]
   cond_dt[, arm := factor(arm, levels = c("Usual care", "KSC"))]
   
-  # Panel title size
   panel_title_size <- 11.5
   
-  #--------------------------------------------------
-  # Panel A: Death probability
-  #--------------------------------------------------
+  # Panel A: mortality by treatment strategy.
   
   pA <- ggplot(death_dt, aes(x = arm, y = mean)) +
     geom_point(size = 2.8) +
@@ -113,10 +117,7 @@ four_panel <- function(fit) {
       y = expression(P(S == 0))
     )
   
-  #--------------------------------------------------
-  # Panel B: Conditional probability among survivors
-  # (mean curves only; add ribbons if you want)
-  #--------------------------------------------------
+  # Panel B: distribution of IPOS among survivors (posterior means).
   
   pB <- ggplot(cond_dt, aes(x = ipos, y = mean, linetype = arm)) +
     geom_line(linewidth = 0.9) +
@@ -132,13 +133,7 @@ four_panel <- function(fit) {
       legend.position = "bottom"
     )
   
-  # If you later want credible bands for Panel B, use:
-  # + geom_ribbon(aes(ymin = lower, ymax = upper, fill = arm),
-  #               alpha = 0.15, linetype = 0)
-  
-  #--------------------------------------------------
-  # Panel C: Joint probability
-  #--------------------------------------------------
+  # Panel C: probability of being alive with IPOS at or below y.
   
   pC <- ggplot(joint_dt, aes(x = ipos, y = mean, linetype = arm)) +
     geom_line(linewidth = 0.9) +
@@ -154,9 +149,8 @@ four_panel <- function(fit) {
       legend.position = "bottom"
     )
   
-  #--------------------------------------------------
-  # Panel D: Treatment contrast with 95% credible interval
-  #--------------------------------------------------
+  # Panel D: KSC minus usual care in the joint probability at each y;
+  # the ribbon gives pointwise, not simultaneous, credible intervals.
   
   pD <- ggplot(delta_dt, aes(x = ipos, y = mean)) +
     geom_hline(yintercept = 0, linetype = 2) +
@@ -172,13 +166,10 @@ four_panel <- function(fit) {
       plot.title = element_text(face = "bold", size = panel_title_size)
     )
   
-  #--------------------------------------------------
-  # Assemble four-panel figure
-  #--------------------------------------------------
+  # Arrange the panels in the order used in the manuscript.
   
   four_panel_bayes <- (pA | pB) / (pC | pD) +
     plot_annotation(
-      # title = "Bayesian posterior summaries for survival and symptom burden",
       theme = theme(plot.title = element_text(face = "bold", size = 14))
     )
   

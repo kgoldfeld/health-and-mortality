@@ -1,5 +1,16 @@
+# Bayesian estimation of joint health and mortality probabilities when
+# 24-week IPOS is missing for some participants known to be alive.
+#
+# Dependencies: data.table, cmdstanr.
+# Main function: bayes_est_mar().
+# Requires a compiled CmdStanR model named mod_mar.
+
 library(data.table)
 library(cmdstanr)
+
+# Initialize ordered-probit cutpoints from empirical score frequencies.
+# A small pseudocount keeps the cutpoints strictly ordered even when
+# some IPOS categories are absent from the observed data.
 
 init_cuts <- function(y, scores = 0:45, pseudo = 0.25) {
   
@@ -14,8 +25,32 @@ init_cuts <- function(y, scores = 0:45, pseudo = 0.25) {
   qnorm(head(cumsum(probs), -1))
 }
 
+# Estimate joint survival--IPOS probabilities under MAR using 12-week IPOS
+# to inform missing 24-week outcomes among participants alive at 24 weeks.
+#
+# Arguments:
+#   dd: Patient-level data with A (0 = usual care, 1 = KSC), alive24,
+#       ipos0, ipos12, and ipos24. The 12-week IPOS must be observed
+#       for participants alive at 24 weeks; ipos24 may be missing.
+#
+# Returns:
+#   fit:         CmdStanMCMC object containing posterior draws.
+#   estimates:   Posterior means, SDs, and 95% credible intervals for
+#                joint probabilities, contrasts, and mortality.
+#   diagnostics: HMC diagnostic summary.
+#   convergence: R-hat and effective sample size summaries for selected
+#                parameters.
+#
+# Notes:
+#   Missing 24-week IPOS values are assumed MAR conditional on treatment,
+#   baseline IPOS, and observed 12-week IPOS. Estimates are standardized
+#   over the empirical baseline IPOS distribution.
+
 bayes_est_mar <- function(dd) {
   
+  # All 24-week survivors contribute intermediate IPOS information;
+  # only those with observed 24-week IPOS contribute final scores.
+
   surv_idx <- which(dd$alive24 == 1L)
   
   obs_idx <- which(
@@ -26,6 +61,9 @@ bayes_est_mar <- function(dd) {
   
   x <- (dd$ipos0 - mean(dd$ipos0)) / 5
   
+  # The distinct baseline values and their empirical frequencies are used
+  # for posterior standardization rather than assuming a covariate model.
+
   dx <- data.table(x = x)[, .N, keyby = x]
   
   stan_data <- list(
@@ -57,6 +95,9 @@ bayes_est_mar <- function(dd) {
     x_weight = dx$N / nrow(dd)
   )
   
+  # Separate empirical cutpoint initializations are used for 12- and
+  # 24-week IPOS; a common random shift preserves each set's ordering.
+
   init_mar <- function() {
     list(
       alpha_s = qlogis(mean(stan_data$S)) + rnorm(1, 0, 0.1),
@@ -88,6 +129,9 @@ bayes_est_mar <- function(dd) {
     init = init_mar
   )
   
+  # eta_0 and eta_1 are the probabilities of being alive with IPOS <= y;
+  # delta is the KSC-minus-usual-care contrast at each threshold.
+
   res <- as.data.table(
     fit$summary(
       variables = c(

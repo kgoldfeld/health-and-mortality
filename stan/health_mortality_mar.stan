@@ -1,4 +1,14 @@
 
+// Joint health and mortality model with missing 24-week IPOS outcomes.
+// Survival at 24 weeks is modeled for all participants. Among survivors,
+// ordered-probit models describe IPOS at 12 and 24 weeks. The 24-week
+// model conditions on 12-week IPOS, supporting inference under MAR
+// when 24-week outcomes are missing among survivors.
+//
+// Generated quantities report baseline-standardized probabilities of
+// being alive at 24 weeks with IPOS at or below each score threshold,
+// along with treatment differences and mortality probabilities.
+
 data {
 
   int<lower=1> N;
@@ -11,15 +21,19 @@ data {
 
   vector[N] x;
 
+  // All 24-week survivors versus those with observed 24-week IPOS.
   array[Ns] int<lower=1, upper=N> surv_idx;
   array[No] int<lower=1, upper=N> obs_idx;
 
   array[Ns] int<lower=1, upper=K> l_ord;
   array[No] int<lower=1, upper=K> y_ord;
 
+  // Centered/scaled 12-week IPOS for observed outcomes and the full
+  // score grid used to integrate over 12-week IPOS for missing outcomes.
   vector[No] l_obs;
   vector[K] l_grid;
 
+  // Empirical baseline-IPOS distribution used for standardization.
   int<lower=1> Nx;
   vector[Nx] x_grid;
   simplex[Nx] x_weight;
@@ -83,7 +97,8 @@ model {
     );
   }
 
-  // 12-week IPOS likelihood: all 24-week survivors
+  // 12-week IPOS likelihood among those alive at 24 weeks.
+  // This models the intermediate score distribution in the survivor group.
 
   for (j in 1:Ns) {
 
@@ -96,7 +111,9 @@ model {
     );
   }
 
-  // 24-week IPOS likelihood: observed survivors
+  // Observed 24-week IPOS depends on 12-week IPOS, treatment, and baseline.
+  // MAR requires missingness at 24 weeks to be independent of the unobserved
+  // outcome conditional on these observed predictors among survivors.
 
   for (j in 1:No) {
 
@@ -112,6 +129,9 @@ model {
 }
 
 generated quantities {
+
+  // eta_a[k] = P(alive at 24 weeks, IPOS <= threshold k | arm a).
+  // delta is the KSC-minus-usual-care contrast at each threshold.
 
   vector[K] eta_0 = rep_vector(0, K);
   vector[K] eta_1 = rep_vector(0, K);
@@ -166,7 +186,9 @@ generated quantities {
         pmf_l[k] = cdf_l[k] - cdf_l[k - 1];
       }
 
-      // Marginalize 24-week IPOS over 12-week IPOS
+      // Average the predicted 24-week IPOS CDF over the modeled distribution
+      // of 12-week IPOS among 24-week survivors (rather than imputing a
+      // single intermediate score).
 
       for (l in 1:K) {
 
@@ -183,7 +205,8 @@ generated quantities {
 
       cdf_y[K] = 1;
 
-      // Survival weighting and baseline standardization
+      // Multiply the conditional IPOS CDF by survival probability,
+      // then average over the empirical baseline-IPOS distribution.
 
       eta += x_weight[i] * ps * cdf_y;
     }
@@ -197,6 +220,7 @@ generated quantities {
 
   delta = eta_1 - eta_0;
 
+  // At the maximum IPOS threshold, the joint probability equals survival.
   death_0 = 1 - eta_0[K];
   death_1 = 1 - eta_1[K];
 
