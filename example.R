@@ -1,4 +1,17 @@
-library(glue)
+library(simstudy)
+library(data.table)
+library(cmdstanr)
+library(posterior)
+library(ggplot2)
+library(patchwork)
+
+mod <- cmdstan_model("stan/health_mortality.stan")
+mod_mar <- cmdstan_model("stan/health_mortality_mar.stan")
+
+source("R/dgp_definitions.R")
+source("R/bayes_est.R")
+source("R/bayes_est_mar.R")
+source("R/four_panel_plot.R")
 
 # scenario: competing
 
@@ -27,9 +40,7 @@ scenarios <- list(
   competing = args_competing
 )
 
-
-type <- "aligned"
-type <- "competing"
+type <- "aligned"  # "aligned" or "competing"
 
 args <- scenarios[[type]]
 

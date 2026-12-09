@@ -1,9 +1,6 @@
 library(data.table)
 library(cmdstanr)
 
-file.exists("stan/health_mortality.stan")
-mod <- cmdstan_model("stan/health_mortality.stan")
-
 init_cuts <- function(y, scores = 0:45, pseudo = 0.25) {
   
   counts <- tabulate(
@@ -99,7 +96,3 @@ bayes_est <- function(dd) {
   ))
   
 }
-
-
-
-
